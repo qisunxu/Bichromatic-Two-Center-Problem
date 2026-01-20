@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Feasibility Benchmark Runner (Tree / Graph)</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    body{font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; margin: 18px; color:#111;}
+    .row{display:flex; gap:16px; flex-wrap:wrap; align-items:flex-end;}
+    .card{border:1px solid #e5e7eb; border-radius:12px; padding:14px; min-width:300px;}
+    label{display:block; font-size:13px; margin:8px 0 4px; color:#334155;}
+    input, select, button{padding:8px 10px; border-radius:10px; border:1px solid #cbd5e1; font-size:14px;}
+    input{width: 170px;}
+    select{width: 190px;}
+    button{cursor:pointer; background:#0ea5e9; color:white; border:none;}
+    button.secondary{background:#334155;}
+    button.danger{background:#ef4444;}
+    .hint{font-size:12px; color:#475569; line-height:1.35; margin-top:6px;}
+    pre{background:#0b1220; color:#dbeafe; padding:12px; border-radius:12px; overflow:auto; min-height:120px;}
+    canvas{background:white;}
+    .muted{color:#64748b; font-size:12px;}
+    .divider{height:1px; background:#e5e7eb; margin:10px 0;}
+  </style>
+</head>
+<body>
+
+<h2 style="margin:0 0 10px;">Feasible Test for the Bichromatic Two-Center Problem on Graphs</h2>
+<div style="font-size: 16px; color: #475569; margin-bottom: 15px; font-weight: 500;">
+  Qi Sun, Cleveland State University
+</div>
+<div class="muted">
+  <!--Goal: smooth, monotonic curves for <b>complexity verification</b>.
+  The benchmark runs in a <b>separate process</b> to reduce UI polling noise.
+  Per point, we run <b>repeats</b> times and report a robust statistic (median by default).-->
+</div>
+
+<div class="row" style="margin-top:12px;">
+  <div class="card">
+    <!--<h3 style="margin:0 0 8px;">Options</h3>-->
+
+    <label>Mode</label>
+    <select id="mode">
+      <option value="tree">tree (api_feasible_test_tree)</option>
+      <option value="graph">graph (api_fesiable_test_graph)</option>
+    </select>
+
+    <div class="hint">
+      Mode switch will auto-fill recommended parameters for complexity verification.
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="row">
+      <div>
+        <label>n start (n0)</label>
+        <input id="n0" type="number" />
+      </div>
+      <div>
+        <label>λ start (lam0)</label>
+        <input id="lam0" type="number" step="0.1" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>n step (dn)</label>
+        <input id="dn" type="number" />
+      </div>
+      <div>
+        <label>λ step (dlam)</label>
+        <input id="dlam" type="number" step="0.1" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>number of iterations</label>
+        <input id="iters" type="number" />
+      </div>
+      <div>
+        <label>number of repetitions per test case </label>
+        <input id="repeats" type="number" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Statistic</label>
+        <select id="statistic">
+          <option value="median">median (recommended)</option>
+          <option value="mean">mean</option>
+          <option value="trimmed10">trimmed mean (10%)</option>
+        </select>
+      </div>
+      <div>
+        <label>Seed base</label>
+        <input id="seed_base" type="number" />
+      </div>
+    </div>
+
+
+    <div class="divider"></div>
+
+    <div id="graphOnly">
+      <div class="row">
+        <div>
+          <label>extra edges (m = n + extra_edges)</label>
+          <input id="extra_edges" type="number" />
+        </div>
+        <div>
+          <label>Worst-case scan</label>
+          <select id="early_stop">
+            <!--
+              IMPORTANT DEFAULT (for smooth complexity curves):
+              value=0 means early_stop=false in the backend, i.e., DO NOT return early.
+
+              In graph mode, this keeps the scan closer to worst-case.
+              In tree mode (Lemma 6), this avoids early-return in pair checks / center placement,
+              making the measured O(n) curve much smoother.
+            -->
+            <option value="0" selected>Disable early-stop (scan all pairs; no early return)</option>
+            <option value="1">Enable early-stop (return early on first violation / hit)</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint">
+        For complexity verification you usually want <b>Disable early-stop</b>.
+      </div>
+      <div class="divider"></div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>min_weight</label>
+        <input id="min_weight" type="number" value="1" />
+      </div>
+      <div>
+        <label>max_weight</label>
+        <input id="max_weight" type="number" value="1" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>min_edge_len</label>
+        <input id="min_edge_len" type="number" value="1" />
+      </div>
+      <div>
+        <label>max_edge_len</label>
+        <input id="max_edge_len" type="number" value="3" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>sleep between points (ms)</label>
+        <input id="sleep_ms" type="number" value="0" />
+      </div>
+      <div>
+        <label>Y-axis metric</label>
+        <select id="y_metric">
+          <option value="elapsed_ms">elapsed_ms</option>
+          <option value="normalized">normalized (t/n or t/(m^2 n log n))</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div style="flex:1;">
+        <label style="display:flex; align-items:center; gap:8px; margin-top:2px;">
+          <input id="record_all_info" type="checkbox" style="width:auto;" />
+          Record_ALL_INFO
+        </label>
+        <div class="hint">
+          When enabled, store edges/pairs/q1/q2/cover1/cover2 for every point (slower + more memory). Default: off.
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="row">
+      <button id="startBtn">Start</button>
+      <button id="stopBtn" class="danger">Stop</button>
+      <button id="exportBtn" class="secondary">Export CSV</button>
+      <button id="presetBtn" class="secondary">Re-apply Preset</button>
+    </div>
+  </div>
+
+  <div class="card" style="flex:1; min-width:520px;">
+    <h3 style="margin:0 0 8px;">Chart</h3>
+    <canvas id="chart" height="170"></canvas>
+    <div class="hint">
+      <!--Poll interval: <b>1000ms</b>. The benchmark runs in a separate process.
+      Use <b>normalized</b> to verify the theoretical complexity more directly.-->
+    </div>
+  </div>
+
+  <div class="card" style="min-width:360px;">
+    <h3 style="margin:0 0 8px;">Status</h3>
+    <pre id="status">Idle.</pre>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const PRESETS = {
+    tree: {
+      n0: 100,
+      dn: 100,
+      iters: 15,
+      lam0: 100.0,
+      dlam: 0.0,
+      repeats: 30,
+      statistic: "median",
+      seed_base: 0,
+      extra_edges: 0,
+      early_stop: "0",
+    },
+    graph: {
+      n0: 30,
+      dn: 6,
+      iters: 10,
+      lam0: 20.0,
+      dlam: 0.0,
+      repeats: 2,
+      statistic: "median",
+      seed_base: 0,
+      extra_edges: 10,
+      early_stop: "0",
+    }
+  };
+
+  function applyPreset(mode) {
+    const p = PRESETS[mode];
+    $("n0").value = p.n0;
+    $("dn").value = p.dn;
+    $("iters").value = p.iters;
+    $("lam0").value = p.lam0;
+    $("dlam").value = p.dlam;
+    $("repeats").value = p.repeats;
+    $("statistic").value = p.statistic;
+    $("seed_base").value = p.seed_base;
+
+    // Graph-only
+    $("extra_edges").value = p.extra_edges;
+    $("early_stop").value = p.early_stop;
+
+    // Show/hide graph controls
+    $("graphOnly").style.display = (mode === "graph") ? "block" : "none";
+  }
+
+  function setStatus(txt) {
+    $("status").textContent = txt;
+  }
+
+  let chart = null;
+  let cursor = 0;
+  let pollTimer = null;
+
+  function initChart() {
+    const ctx = $("chart");
+    chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [{
+          label: "value",
+          data: [],
+          tension: 0.15,
+          pointRadius: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        animation: false,
+        scales: {
+          x: { title: { display: true, text: "n" } },
+          y: { title: { display: true, text: "elapsed time(ms)" } }
+        }
+      }
+    });
+  }
+
+  function currentMetric() {
+    return $("y_metric").value;
+  }
+
+  function addPointToChart(p) {
+    const metric = currentMetric();
+    const y = (metric === "normalized") ? p.normalized : p.elapsed_ms;
+
+    // Skip if missing
+    if (y === null || y === undefined) return;
+
+    chart.data.labels.push(p.n);
+    chart.data.datasets[0].data.push(y);
+
+    chart.data.datasets[0].label = metric;
+    chart.options.scales.y.title.text = metric;
+
+    chart.update();
+  }
+
+  async function poll() {
+    const st = await fetch("/status").then(r => r.json());
+    if (!st.ok) return;
+
+    const s = st.status;
+    setStatus(
+      `Status:\n` +
+      `running: ${s.running}\n` +
+      `done: ${s.done}\n` +
+      `mode: ${s.mode}\n` +
+      `points: ${st.count}\n` +
+      (s.error ? `error: ${s.error}\n` : "")
+    );
+
+    const pt = await fetch(`/points?from=${cursor}`).then(r => r.json());
+    if (pt.ok) {
+      for (const p of pt.points) addPointToChart(p);
+      cursor = pt.total;
+    }
+
+    if (s.done && !s.running) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function start() {
+    cursor = 0;
+    chart.data.labels = [];
+    chart.data.datasets[0].data = [];
+    chart.update();
+
+    const payload = {
+      mode: $("mode").value,
+      n0: parseInt($("n0").value, 10),
+      lam0: parseFloat($("lam0").value),
+      dn: parseInt($("dn").value, 10),
+      dlam: parseFloat($("dlam").value),
+      iters: parseInt($("iters").value, 10),
+      repeats: parseInt($("repeats").value, 10),
+      statistic: $("statistic").value,
+      seed_base: parseInt($("seed_base").value, 10),
+      extra_edges: parseInt($("extra_edges").value, 10),
+      early_stop: $("early_stop").value === "1",
+      min_weight: parseInt($("min_weight").value, 10),
+      max_weight: parseInt($("max_weight").value, 10),
+      min_edge_len: parseInt($("min_edge_len").value, 10),
+      max_edge_len: parseInt($("max_edge_len").value, 10),
+      sleep_ms: parseInt($("sleep_ms").value, 10),
+      Record_ALL_INFO: $("record_all_info").checked
+    };
+
+    const resp = await fetch("/start", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(payload),
+    }).then(r => r.json());
+
+    if (!resp.ok) {
+      alert(resp.error || "start failed");
+      return;
+    }
+
+    if (!pollTimer) {
+      pollTimer = setInterval(poll, 1000);
+      poll(); // immediate
+    }
+  }
+
+  async function stop() {
+    await fetch("/stop", {method:"POST"});
+  }
+
+  function exportCSV() {
+    window.location.href = "/export.csv";
+  }
+
+  $("mode").addEventListener("change", () => applyPreset($("mode").value));
+  $("y_metric").addEventListener("change", () => {
+    // Redraw with current points by restarting from scratch fetch
+    cursor = 0;
+    chart.data.labels = [];
+    chart.data.datasets[0].data = [];
+    chart.update();
+  });
+
+  $("presetBtn").addEventListener("click", () => applyPreset($("mode").value));
+  $("startBtn").addEventListener("click", start);
+  $("stopBtn").addEventListener("click", stop);
+  $("exportBtn").addEventListener("click", exportCSV);
+
+  initChart();
+  applyPreset($("mode").value);
+</script>
+</body>
+</html>
